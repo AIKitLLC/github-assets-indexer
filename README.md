@@ -2,7 +2,7 @@
 
 Local-first GitHub resource indexer — per-repo SQLite + FTS5, optimized for coding agents.
 
-**Repository:** https://github.com/tuannx/github-assets-indexer
+**Repository:** https://github.com/AIKitLLC/github-assets-indexer
 
 ## Quick start
 
@@ -73,3 +73,7 @@ cargo run -- doctor
 | Agent auto-enqueue after a collection is stale for 24 hours | Done (job worker still required) |
 | Daemon / auto-poll | Planned (S10) |
 | Projects v2, Wiki | Planned (S10) |
+
+## License
+
+[MIT](./LICENSE) © 2026 AI Kit LLC
