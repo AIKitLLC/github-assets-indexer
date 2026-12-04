@@ -58,7 +58,7 @@ cargo run -- doctor
 
 ## Docs
 
-- [Implementation guide](./doc/IMPLEMENTATION-MINIMUM.md) — slices S0–S9 done, S10 planned
+- [GitHub Local Indexer — Minimum Features Implementation Guide](./doc/IMPLEMENTATION-MINIMUM.md) — slices S0–S9 done, S10 planned
 - [Requirements](./doc/design/github-local-indexer-solution-requirements.md)
 
 ## Status (v0.1)

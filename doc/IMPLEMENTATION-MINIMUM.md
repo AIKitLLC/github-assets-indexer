@@ -1,45 +1,45 @@
 # GitHub Local Indexer — Minimum Features Implementation Guide
 
-> Phiên bản: 0.2  
-> Tham chiếu: [github-local-indexer-solution-requirements.md](./design/github-local-indexer-solution-requirements.md)  
-> Nguyên tắc: **mỗi slice phải compile, test và chạy được độc lập** trước khi sang slice tiếp theo.
+> Version: 0.2
+> Reference: [github-local-indexer-solution-requirements.md](./design/github-local-indexer-solution-requirements.md)
+> Principle: **each slice must compile, pass its tests, and run independently** before work moves to the next slice.
 
-## Mục tiêu của guide này
+## Purpose of this guide
 
-Tài liệu requirements đầy đủ (~1300 dòng) mô tả MVP hoàn chỉnh. Guide này cắt xuống **đường đi ngắn nhất** để có một binary Rust chạy được, lưu được source, index được issue/PR, search được local — rồi mở rộng dần.
+The full requirements document (~1,300 lines) describes a complete MVP. This guide reduces it to **the shortest path** to a working Rust binary that can store sources, index issues and pull requests, search locally, and then grow incrementally.
 
-**Đã hoàn thành (S0–S9 + agent workspace):**
+**Completed (S0–S9 + agent workspace):**
 
 - Issues, comments, PRs, PR comments, reviews, inline review comments
 - Per-repo workspace `.github-local-indexer/` + agent skill/rule
-- Checkpoint incremental với overlap window
-- Child sync chỉ cho parent trả về trong batch incremental
+- Incremental checkpointing with an overlap window
+- Child sync only for parents returned in the incremental batch
 
-**Chưa làm (S10+):**
+**Not implemented (S10+):**
 
 - GitHub Projects v2 (GraphQL), Wiki git adapter
-- Daemon `run`, lease recovery, retry/backoff đầy đủ
-- Freshness/sync_health model đầy đủ (failure, confirmed_stale)
+- Daemon `run`, lease recovery, and complete retry/backoff
+- Complete freshness/sync_health model (failure, confirmed_stale)
 - Remote fallback search
 
 ---
 
-## Decision gates (chốt)
+## Decision gates (finalized)
 
-| Gate | Quyết định |
+| Gate | Decision |
 |------|-----------|
 | Runtime | Rust stable, `tokio` multi-thread |
-| Storage | **Per-repo** SQLite tại `.github-local-indexer/index.db`; global `~/.local/share/...` chỉ khi `GITHUB_LOCAL_INDEXER_GLOBAL=1` |
-| Agent integration | `INDEX.md` + `status.json` + Cursor skill/rule; refresh sau mọi mutation |
-| Execution | `sync --wait` foreground; job queue + `jobs run`; daemon ở S10 |
-| Credential | `GITHUB_TOKEN` env var only (keychain sau) |
-| Provider | Fake provider trong test; GitHub REST từ S4 |
+| Storage | **Per-repo** SQLite at `.github-local-indexer/index.db`; global `~/.local/share/...` only when `GITHUB_LOCAL_INDEXER_GLOBAL=1` |
+| Agent integration | `INDEX.md` + `status.json` + Cursor skill/rule; refresh after every mutation |
+| Execution | `sync --wait` in the foreground; job queue + `jobs run`; daemon in S10 |
+| Credential | `GITHUB_TOKEN` environment variable only (keychain later) |
+| Provider | Fake provider in tests; GitHub REST starting in S4 |
 | Architecture | `domain` → `application` (ports) → `adapters` → `cli` |
 | Incremental | Issues: `since` param; PRs: `sort=updated&direction=desc` + page cutoff (no `since` on `/pulls`) |
 
 ---
 
-## Cấu trúc crate
+## Crate structure
 
 ```text
 src/
@@ -54,9 +54,9 @@ src/
     fake/
 ```
 
-**Luật dependency:** `cli → application → domain`; `adapters` implement port của `application`.
+**Dependency rule:** `cli → application → domain`; `adapters` implement the ports from `application`.
 
-**Per-repo workspace (sau `install`):**
+**Per-repo workspace (after `install`):**
 
 ```text
 .github-local-indexer/
@@ -75,7 +75,7 @@ src/
 
 ## Slice roadmap
 
-| Slice | Trạng thái | Nội dung |
+| Slice | Status | Contents |
 |-------|-----------|----------|
 | S0 | ✅ | CLI skeleton + `doctor` |
 | S1 | ✅ | SQLite bootstrap + migration |
@@ -85,25 +85,25 @@ src/
 | S5 | ✅ | Issue comments + parent context |
 | S6 | ✅ | Durable job queue (minimal) |
 | S7 | ✅ | Checkpoint incremental + overlap |
-| S8 | ✅ | `status` + freshness TTL 15 phút |
+| S8 | ✅ | `status` + freshness TTL 15 minutes |
 | S9 | ✅ | PRs + all PR contribution types |
 | S9b | ✅ | `install`, agent skill, INDEX.md artifacts |
 | S10 | 🔲 | Projects, Wiki, daemon, full freshness |
 
 ---
 
-## Agent workflow (mặc định sau install)
+## Agent workflow (default after install)
 
-1. Đọc `.github-local-indexer/INDEX.md` và `status.json`
-2. Đọc tuổi từng collection vì source-level age là lần ghi local mới nhất và có thể che collection cũ
-3. Nếu collection nào vượt `auto_sync_after_minutes` (mặc định 1440) và source chưa có job pending/running, gọi `sync owner/repo` không có `--wait`; báo collection stale và job ID
-4. `search "<query>" --json` (local only), kể cả khi refresh vừa được enqueue
-5. Nếu chỉ stale theo TTL ngắn hơn hoặc đã có job, nêu tuổi/trạng thái và không enqueue trùng
-6. Chỉ add và initial-sync repo chưa đăng ký khi user yêu cầu hoặc xác nhận
-7. Job được enqueue chưa đồng nghĩa cache đã refresh; chỉ báo hoàn tất sau khi worker trả kết quả thành công
-8. Remote GitHub chỉ khi user yêu cầu
+1. Read `.github-local-indexer/INDEX.md` and `status.json`
+2. Read the age of each collection because the source-level age is its latest local write and can hide older collections.
+3. If any collection exceeds `auto_sync_after_minutes` (default 1440) and its source has no pending or running job, run `sync owner/repo` without `--wait`; report the stale collection and job ID.
+4. Run `search "<query>" --json` (local only), even if a refresh was just enqueued.
+5. If a collection is only stale under a shorter TTL or already has a job, report its age and status without enqueuing a duplicate.
+6. Add and initially sync an unregistered repository only when the user requests or confirms it.
+7. An enqueued job does not mean the cache has been refreshed; report completion only after the worker succeeds.
+8. Access remote GitHub only when the user asks.
 
-CLI **yêu cầu workspace** (config.json trong cây thư mục hiện tại). Nếu chưa install:
+The CLI **requires a workspace** (`config.json` somewhere in the current directory tree). If it is not installed yet:
 
 ```text
 no project workspace found — run `github-local-indexer install` inside a git repo
@@ -113,18 +113,18 @@ Global DB fallback: `export GITHUB_LOCAL_INDEXER_GLOBAL=1`
 
 ---
 
-## Quy tắc viết code mỗi slice
+## Coding rules for each slice
 
-1. **Một PR / một slice** — không nhảy slice.
-2. **Test trước khi thêm dependency** — unit domain + integration SQLite.
-3. **Không leak DTO** — GitHub struct chỉ ở `adapters/github`.
-4. **Transaction ngắn** — upsert resource + fts cùng transaction.
-5. **Không `unwrap()` trong production path** — `Result` + `thiserror`.
-6. **CLI không gọi SQLite trực tiếp** — luôn qua application service.
+1. **One PR per slice** — do not skip ahead to another slice.
+2. **Test before adding a dependency** — domain unit tests plus SQLite integration tests.
+3. **Do not leak DTOs** — GitHub structs belong only in `adapters/github`.
+4. **Keep transactions short** — upsert the resource and FTS row in the same transaction.
+5. **Do not use `unwrap()` in production paths** — use `Result` and `thiserror`.
+6. **The CLI must not call SQLite directly** — always go through an application service.
 
 ---
 
-## Lệnh dev chuẩn
+## Standard development commands
 
 ```bash
 cargo test
@@ -159,9 +159,9 @@ cargo run -- install
 
 ---
 
-## Bước tiếp theo
+## Next steps
 
-**Slice S10** theo thứ tự:
+**Slice S10**, in this order:
 
 1. `daemon run` + lease recovery
 2. Projects v2 (GraphQL)
