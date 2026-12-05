@@ -1,0 +1,34 @@
+# Report-only architecture drift. Does not block merge.
+# Action pin is arcade-agent v0.4.1
+# (commit 2fde72bcf6cd1f861b8f25b09c0a1d7bc83b820d; lightweight tag matches).
+# Logs are the report: this token is read-only, so the job does not comment
+# or upload artifacts. Secondary ACDC/WCA analyses are off.
+name: Architecture
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  analyze:
+    name: arcade-agent report
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    continue-on-error: true
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Analyze architecture
+        continue-on-error: true
+        uses: arcade-agent/arcade-agent/actions/analyze@2fde72bcf6cd1f861b8f25b09c0a1d7bc83b820d # v0.4.1
+        with:
+          arcade-agent-version: "0.4.1"
+          language: "rust"
+          post-pr-comment: "false"
+          upload-artifacts: "false"
+          store-baseline-on-push: "false"
+          run-secondary-analyses: "false"
