@@ -74,11 +74,9 @@ cargo run -- doctor
 | Daemon / auto-poll | Planned (S10) |
 | Projects v2, Wiki | Planned (S10) |
 
-
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, architecture, testing rules (no real GitHub API in tests), and PR conventions.
-
 
 ## License
 

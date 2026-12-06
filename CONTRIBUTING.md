@@ -10,9 +10,11 @@ Requires a current stable Rust toolchain (`rustup update stable`). Note: `Cargo.
 git clone https://github.com/AIKitLLC/github-assets-indexer.git
 cd github-assets-indexer
 cargo test                     # unit tests in src/ and integration tests in tests/
-cargo clippy -- -D warnings    # lint, as in CI
-cargo run -- doctor            # environment sanity check
+cargo clippy -- -D warnings    # lint; treat warnings as errors
+GITHUB_LOCAL_INDEXER_GLOBAL=1 cargo run -- doctor  # environment sanity check
 ```
+
+The global flag lets the check run on a fresh clone without an installed project workspace. It uses the local user data directory.
 
 ## Architecture
 
@@ -23,7 +25,7 @@ src/adapters     adapters: github, sqlite, fake
 src/cli          command-line interface
 ```
 
-The domain is dependency-free; adapters implement the ports defined in `application`. Tests exercise the domain and services through the fake adapter.
+The domain contains business logic and local workspace configuration. It does not depend on the application, adapter, or CLI layers. Adapters implement the ports defined in `application`. Tests exercise the domain and services through the fake adapter.
 
 ## Testing
 
@@ -37,5 +39,5 @@ See the `Status (v0.1)` table in the README. S10 work (daemon/auto-poll, Project
 
 - Keep changes focused; small PRs merge faster.
 - Describe what changed and why, and link the issue (`Closes #N`).
-- CI runs `cargo test` and `cargo clippy -- -D warnings`.
+- Run `cargo test` and `cargo clippy -- -D warnings` locally before opening a PR. The Architecture workflow reports architecture changes only.
 - Looking for something to work on? Filter issues by the `good first issue` or `help wanted` labels.
