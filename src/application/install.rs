@@ -95,7 +95,9 @@ pub fn run_sync(opts: InstallOptions) -> Result<InstallReport> {
 
     if opts.bin {
         let dest = match opts.scope {
-            InstallScope::Project => install_binary_project(&manifest, &repo_root, opts.skip_build)?,
+            InstallScope::Project => {
+                install_binary_project(&manifest, &repo_root, opts.skip_build)?
+            }
             InstallScope::Global => install_binary_global(&manifest, opts.skip_build)?,
         };
         if opts.scope == InstallScope::Global {
@@ -161,8 +163,8 @@ fn to_anyhow(err: AppError) -> anyhow::Error {
 
 /// Walk up from `start` to find a directory containing `.git`.
 pub fn detect_repo_root(start: PathBuf) -> Result<PathBuf> {
-    let start = fs::canonicalize(&start)
-        .with_context(|| format!("resolve path {}", start.display()))?;
+    let start =
+        fs::canonicalize(&start).with_context(|| format!("resolve path {}", start.display()))?;
     let mut dir = start.as_path();
     loop {
         if dir.join(".git").exists() {
@@ -201,11 +203,7 @@ fn install_agent_rule(manifest: &Path, repo_root: &Path) -> Result<PathBuf> {
     Ok(dest)
 }
 
-fn install_binary_project(
-    manifest: &Path,
-    repo_root: &Path,
-    skip_build: bool,
-) -> Result<PathBuf> {
+fn install_binary_project(manifest: &Path, repo_root: &Path, skip_build: bool) -> Result<PathBuf> {
     let src = build_release_binary(manifest, skip_build)?;
     let dest_dir = repo_root.join(".cursor/bin");
     fs::create_dir_all(&dest_dir)?;
@@ -243,9 +241,7 @@ fn build_release_binary(manifest: &Path, skip_build: bool) -> Result<PathBuf> {
     }
 
     if let Ok(target_dir) = std::env::var("CARGO_TARGET_DIR") {
-        let alt = PathBuf::from(target_dir)
-            .join("release")
-            .join(BIN_NAME);
+        let alt = PathBuf::from(target_dir).join("release").join(BIN_NAME);
         if alt.exists() {
             return Ok(alt);
         }
@@ -306,9 +302,7 @@ fn cli_invocation(repo_root: &Path, scope: InstallScope, binary: Option<&str>) -
                 bin
             )
         }
-        InstallScope::Global => {
-            "github-local-indexer search \"<query>\" --json".to_string()
-        }
+        InstallScope::Global => "github-local-indexer search \"<query>\" --json".to_string(),
     }
 }
 

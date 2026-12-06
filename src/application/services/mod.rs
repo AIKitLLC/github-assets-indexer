@@ -2,8 +2,8 @@ mod orchestrator;
 
 use std::sync::Arc;
 
-pub use orchestrator::SyncReport;
 use orchestrator::sync_source;
+pub use orchestrator::SyncReport;
 
 use crate::application::ports::{GithubProvider, ResourceStore, SourceStore, SyncStore};
 use crate::domain::error::AppError;

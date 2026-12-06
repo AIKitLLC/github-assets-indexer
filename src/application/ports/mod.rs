@@ -24,11 +24,25 @@ pub trait ResourceStore: Send + Sync {
 pub trait SyncStore: Send + Sync {
     async fn enqueue_job(&self, job: &SyncJob) -> Result<(), AppError>;
     async fn claim_next_job(&self) -> Result<Option<SyncJob>, AppError>;
-    async fn finish_job(&self, job_id: &str, ok: bool, error: Option<&str>) -> Result<(), AppError>;
+    async fn finish_job(&self, job_id: &str, ok: bool, error: Option<&str>)
+        -> Result<(), AppError>;
     async fn pending_jobs_for_source(&self, source_id: &str) -> Result<usize, AppError>;
-    async fn get_checkpoint(&self, source_id: &str, collection: &str) -> Result<Option<String>, AppError>;
-    async fn set_checkpoint(&self, source_id: &str, collection: &str, cursor: &str) -> Result<(), AppError>;
-    async fn last_success_at(&self, source_id: &str, collection: &str) -> Result<Option<String>, AppError>;
+    async fn get_checkpoint(
+        &self,
+        source_id: &str,
+        collection: &str,
+    ) -> Result<Option<String>, AppError>;
+    async fn set_checkpoint(
+        &self,
+        source_id: &str,
+        collection: &str,
+        cursor: &str,
+    ) -> Result<(), AppError>;
+    async fn last_success_at(
+        &self,
+        source_id: &str,
+        collection: &str,
+    ) -> Result<Option<String>, AppError>;
     async fn source_status(&self, source: &Source) -> Result<SourceStatus, AppError>;
 }
 

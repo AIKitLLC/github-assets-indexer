@@ -115,14 +115,16 @@ impl GithubProvider for FakeProvider {
         source: &Source,
         since: Option<&str>,
     ) -> Result<Vec<ResourceSnapshot>, AppError> {
-        Ok(filter_since(&self.pull_requests, since, |pr| pr.updated_at.as_str())
-            .into_iter()
-            .map(|pr| {
-                let mut snap = issue_snap(source, pr);
-                snap.resource_type = ResourceType::PullRequest;
-                snap
-            })
-            .collect())
+        Ok(
+            filter_since(&self.pull_requests, since, |pr| pr.updated_at.as_str())
+                .into_iter()
+                .map(|pr| {
+                    let mut snap = issue_snap(source, pr);
+                    snap.resource_type = ResourceType::PullRequest;
+                    snap
+                })
+                .collect(),
+        )
     }
 
     async fn fetch_pull_request_comments(
@@ -151,18 +153,16 @@ impl GithubProvider for FakeProvider {
             .cloned()
             .unwrap_or_default()
             .into_iter()
-            .map(|r| {
-                ResourceSnapshot {
-                    source_id: source.id.clone(),
-                    resource_type: ResourceType::PullRequestReview,
-                    remote_id: r.id.to_string(),
-                    parent_remote_id: Some(pr_number.to_string()),
-                    parent_resource_type: Some(ResourceType::PullRequest),
-                    canonical_url: r.html_url,
-                    title: Some(format!("Review ({})", r.state)),
-                    body: Some(r.body),
-                    remote_updated_at: Some(r.submitted_at),
-                }
+            .map(|r| ResourceSnapshot {
+                source_id: source.id.clone(),
+                resource_type: ResourceType::PullRequestReview,
+                remote_id: r.id.to_string(),
+                parent_remote_id: Some(pr_number.to_string()),
+                parent_resource_type: Some(ResourceType::PullRequest),
+                canonical_url: r.html_url,
+                title: Some(format!("Review ({})", r.state)),
+                body: Some(r.body),
+                remote_updated_at: Some(r.submitted_at),
             })
             .collect())
     }

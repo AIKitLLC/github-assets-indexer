@@ -41,9 +41,9 @@ impl ResourceType {
     pub fn default_parent(self) -> Option<ResourceType> {
         match self {
             Self::IssueComment => Some(Self::Issue),
-            Self::PullRequestComment
-            | Self::PullRequestReview
-            | Self::PullRequestReviewComment => Some(Self::PullRequest),
+            Self::PullRequestComment | Self::PullRequestReview | Self::PullRequestReviewComment => {
+                Some(Self::PullRequest)
+            }
             _ => None,
         }
     }

@@ -6,7 +6,11 @@ use crate::application::install::{self, InstallOptions, InstallScope};
 use crate::domain::error::AppError;
 
 #[derive(Parser)]
-#[command(name = "github-local-indexer", version, about = "Local-first GitHub indexer")]
+#[command(
+    name = "github-local-indexer",
+    version,
+    about = "Local-first GitHub indexer"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -65,14 +69,22 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum RepoCmd {
-    Add { repo: String },
-    List { #[arg(long)] json: bool },
+    Add {
+        repo: String,
+    },
+    List {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
 enum JobsCmd {
     Run,
-    List { #[arg(long)] json: bool },
+    List {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 pub async fn run() -> Result<()> {
@@ -238,7 +250,7 @@ async fn dispatch(command: Commands, app: &crate::application::App) -> Result<()
                     );
                 }
             }
-        },
+        }
     }
     Ok(())
 }

@@ -26,8 +26,7 @@ impl SqliteStore {
         let conn = Connection::open(&path).expect("open sqlite");
         conn.pragma_update(None, "journal_mode", "WAL")
             .expect("wal");
-        conn.pragma_update(None, "foreign_keys", "ON")
-            .expect("fk");
+        conn.pragma_update(None, "foreign_keys", "ON").expect("fk");
         conn.busy_timeout(std::time::Duration::from_secs(5))
             .expect("busy");
         Self {
@@ -98,7 +97,8 @@ impl SourceStore for SqliteStore {
     async fn find_source(&self, owner: &str, repo: &str) -> Result<Option<Source>, AppError> {
         let owner = owner.to_string();
         let repo = repo.to_string();
-        self.with_conn(move |conn| read_source(conn, &owner, &repo)).await
+        self.with_conn(move |conn| read_source(conn, &owner, &repo))
+            .await
     }
 
     async fn find_source_by_id(&self, id: &str) -> Result<Option<Source>, AppError> {
@@ -154,7 +154,8 @@ fn row_to_source(row: &rusqlite::Row<'_>) -> Result<Source, AppError> {
 impl ResourceStore for SqliteStore {
     async fn upsert_batch(&self, snapshots: &[ResourceSnapshot]) -> Result<usize, AppError> {
         let snapshots = snapshots.to_vec();
-        self.with_conn(move |conn| upsert_resources(conn, &snapshots)).await
+        self.with_conn(move |conn| upsert_resources(conn, &snapshots))
+            .await
     }
 
     async fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>, AppError> {
@@ -241,7 +242,11 @@ fn fts_query(raw: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-fn search_resources(conn: &Connection, query: &str, limit: usize) -> Result<Vec<SearchHit>, AppError> {
+fn search_resources(
+    conn: &Connection,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<SearchHit>, AppError> {
     let fts = fts_query(query);
     let sql = "
         SELECT r.id, r.resource_type, s.owner || '/' || s.repository AS slug,
@@ -345,7 +350,12 @@ impl SyncStore for SqliteStore {
         .await
     }
 
-    async fn finish_job(&self, job_id: &str, ok: bool, error: Option<&str>) -> Result<(), AppError> {
+    async fn finish_job(
+        &self,
+        job_id: &str,
+        ok: bool,
+        error: Option<&str>,
+    ) -> Result<(), AppError> {
         let job_id = job_id.to_string();
         let error = error.map(str::to_string);
         let state = if ok { "succeeded" } else { "failed" };
@@ -375,7 +385,11 @@ impl SyncStore for SqliteStore {
         .await
     }
 
-    async fn get_checkpoint(&self, source_id: &str, collection: &str) -> Result<Option<String>, AppError> {
+    async fn get_checkpoint(
+        &self,
+        source_id: &str,
+        collection: &str,
+    ) -> Result<Option<String>, AppError> {
         let source_id = source_id.to_string();
         let collection = collection.to_string();
         self.with_conn(move |conn| {
@@ -391,7 +405,12 @@ impl SyncStore for SqliteStore {
         .await
     }
 
-    async fn set_checkpoint(&self, source_id: &str, collection: &str, cursor: &str) -> Result<(), AppError> {
+    async fn set_checkpoint(
+        &self,
+        source_id: &str,
+        collection: &str,
+        cursor: &str,
+    ) -> Result<(), AppError> {
         let source_id = source_id.to_string();
         let collection = collection.to_string();
         let cursor = cursor.to_string();
@@ -411,7 +430,11 @@ impl SyncStore for SqliteStore {
         .await
     }
 
-    async fn last_success_at(&self, source_id: &str, collection: &str) -> Result<Option<String>, AppError> {
+    async fn last_success_at(
+        &self,
+        source_id: &str,
+        collection: &str,
+    ) -> Result<Option<String>, AppError> {
         let source_id = source_id.to_string();
         let collection = collection.to_string();
         self.with_conn(move |conn| {
