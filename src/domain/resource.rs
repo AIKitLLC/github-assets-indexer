@@ -215,7 +215,10 @@ mod tests {
     #[test]
     fn every_variant_round_trips_through_as_str_and_parse() {
         for resource_type in ALL {
-            assert_eq!(ResourceType::parse(resource_type.as_str()), Some(resource_type));
+            assert_eq!(
+                ResourceType::parse(resource_type.as_str()),
+                Some(resource_type)
+            );
         }
     }
 
