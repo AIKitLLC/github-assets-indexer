@@ -5,7 +5,9 @@ use std::process::Command;
 use github_local_indexer::application::artifacts::refresh_workspace;
 use github_local_indexer::application::build_app;
 use github_local_indexer::application::install::{self, InstallOptions, InstallScope};
+use github_local_indexer::domain::error::AppError;
 use github_local_indexer::domain::project::{self, WORKSPACE_DIR};
+use github_local_indexer::domain::resource::JobState;
 use tempfile::tempdir;
 
 #[tokio::test]
@@ -49,6 +51,61 @@ async fn job_queue_roundtrip() {
     let statuses = app.status(None).await.unwrap();
     assert_eq!(statuses[0].pending_jobs, 1);
     assert_eq!(statuses[0].collections.len(), 2);
+}
+
+#[tokio::test]
+async fn repo_remove_deletes_only_that_repository() {
+    let dir = tempdir().unwrap();
+    let app = build_app(Some(dir.path().join("index.db"))).await.unwrap();
+
+    let keep = app.add_repo("acme/keep").await.unwrap();
+    let gone = app.add_repo("acme/gone").await.unwrap();
+    app.ingest_fake(keep.id.as_str()).await.unwrap();
+    app.ingest_fake(gone.id.as_str()).await.unwrap();
+
+    // Both sources indexed the same fixture, so each phrase hits both repositories.
+    assert_eq!(app.search("OAuth on iOS", 10).await.unwrap().len(), 2);
+
+    let removed = app.remove_repo("acme/gone").await.unwrap();
+    assert_eq!(removed.slug(), "acme/gone");
+
+    let sources = app.list_repos().await.unwrap();
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].slug(), "acme/keep");
+
+    let statuses = app.status(None).await.unwrap();
+    assert_eq!(statuses.len(), 1);
+    assert_eq!(statuses[0].slug, "acme/keep");
+
+    let hits = app.search("OAuth on iOS", 10).await.unwrap();
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].source_slug, "acme/keep");
+
+    // Removing an unregistered repository exits with a clear error.
+    let err = app.remove_repo("acme/gone").await.unwrap_err();
+    assert!(matches!(err, AppError::NotFound(_)));
+}
+
+#[tokio::test]
+async fn repo_remove_refuses_while_job_is_running() {
+    let dir = tempdir().unwrap();
+    let app = build_app(Some(dir.path().join("index.db"))).await.unwrap();
+    app.add_repo("acme/demo").await.unwrap();
+
+    app.enqueue_sync("acme/demo").await.unwrap();
+    let job = app.sync.claim_next_job().await.unwrap().unwrap();
+    assert_eq!(job.state, JobState::Running);
+
+    let err = app.remove_repo("acme/demo").await.unwrap_err();
+    assert!(matches!(err, AppError::Conflict(_)));
+
+    // Nothing was removed while the job was running.
+    let sources = app.list_repos().await.unwrap();
+    assert_eq!(sources.len(), 1);
+
+    app.sync.finish_job(&job.id, true, None).await.unwrap();
+    app.remove_repo("acme/demo").await.unwrap();
+    assert!(app.list_repos().await.unwrap().is_empty());
 }
 
 #[tokio::test]

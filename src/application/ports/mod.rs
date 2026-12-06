@@ -11,6 +11,7 @@ pub trait SourceStore: Send + Sync {
     async fn list_sources(&self) -> Result<Vec<Source>, AppError>;
     async fn find_source(&self, owner: &str, repo: &str) -> Result<Option<Source>, AppError>;
     async fn find_source_by_id(&self, id: &str) -> Result<Option<Source>, AppError>;
+    async fn delete_source(&self, id: &str) -> Result<(), AppError>;
 }
 
 #[async_trait]
