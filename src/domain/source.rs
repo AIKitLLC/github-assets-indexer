@@ -68,6 +68,8 @@ pub fn parse_repo_slug(input: &str) -> Result<RepoSlug, String> {
         .split_once('/')
         .ok_or_else(|| "expected owner/repo".to_string())?;
 
+    let repo = repo.strip_suffix(".git").unwrap_or(repo);
+
     if !is_valid_segment(owner) || !is_valid_segment(repo) {
         return Err("invalid owner or repository name".into());
     }
@@ -99,5 +101,40 @@ mod tests {
     #[test]
     fn rejects_invalid_slug() {
         assert!(parse_repo_slug("bad").is_err());
+    }
+
+    #[test]
+    fn strips_trailing_git_suffix() {
+        let slug = parse_repo_slug("acme/demo.git").unwrap();
+        assert_eq!(slug.owner, "acme");
+        assert_eq!(slug.repository, "demo");
+    }
+
+    #[test]
+    fn strips_trailing_git_suffix_from_url() {
+        let slug = parse_repo_slug("https://github.com/acme/demo.git").unwrap();
+        assert_eq!(slug.owner, "acme");
+        assert_eq!(slug.repository, "demo");
+    }
+
+    #[test]
+    fn keeps_dotted_repo_names() {
+        let slug = parse_repo_slug("acme/demo.js").unwrap();
+        assert_eq!(slug.owner, "acme");
+        assert_eq!(slug.repository, "demo.js");
+    }
+
+    #[test]
+    fn trims_surrounding_whitespace() {
+        let slug = parse_repo_slug("  acme/demo  ").unwrap();
+        assert_eq!(slug.owner, "acme");
+        assert_eq!(slug.repository, "demo");
+    }
+
+    #[test]
+    fn handles_trailing_slash_and_git() {
+        let slug = parse_repo_slug("https://github.com/acme/demo.git/").unwrap();
+        assert_eq!(slug.owner, "acme");
+        assert_eq!(slug.repository, "demo");
     }
 }
