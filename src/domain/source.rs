@@ -137,4 +137,23 @@ mod tests {
         assert_eq!(slug.owner, "acme");
         assert_eq!(slug.repository, "demo");
     }
+
+    #[test]
+    fn parses_github_web_urls() {
+        for url in [
+            "https://github.com/acme/demo",
+            "https://github.com/acme/demo/",
+        ] {
+            let slug = parse_repo_slug(url).unwrap();
+            assert_eq!(slug.owner, "acme", "{url}");
+            assert_eq!(slug.repository, "demo", "{url}");
+        }
+    }
+
+    #[test]
+    fn rejects_incomplete_or_malformed_slugs() {
+        for input in ["acme", "acme/demo/issues/1", "/demo", "acme/de mo"] {
+            assert!(parse_repo_slug(input).is_err(), "{input}");
+        }
+    }
 }
