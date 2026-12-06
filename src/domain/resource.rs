@@ -198,3 +198,58 @@ impl SyncCounts {
             + self.pull_request_review_comments
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ALL: [ResourceType; 6] = [
+        ResourceType::Issue,
+        ResourceType::IssueComment,
+        ResourceType::PullRequest,
+        ResourceType::PullRequestComment,
+        ResourceType::PullRequestReview,
+        ResourceType::PullRequestReviewComment,
+    ];
+
+    #[test]
+    fn every_variant_round_trips_through_as_str_and_parse() {
+        for resource_type in ALL {
+            assert_eq!(ResourceType::parse(resource_type.as_str()), Some(resource_type));
+        }
+    }
+
+    #[test]
+    fn parse_rejects_unknown_and_empty_strings() {
+        assert_eq!(ResourceType::parse("unknown"), None);
+        assert_eq!(ResourceType::parse(""), None);
+    }
+
+    #[test]
+    fn default_parent_of_an_issue_comment_is_the_issue() {
+        assert_eq!(
+            ResourceType::IssueComment.default_parent(),
+            Some(ResourceType::Issue)
+        );
+    }
+
+    #[test]
+    fn pull_request_children_default_to_the_pull_request() {
+        for resource_type in [
+            ResourceType::PullRequestComment,
+            ResourceType::PullRequestReview,
+            ResourceType::PullRequestReviewComment,
+        ] {
+            assert_eq!(
+                resource_type.default_parent(),
+                Some(ResourceType::PullRequest)
+            );
+        }
+    }
+
+    #[test]
+    fn top_level_types_have_no_default_parent() {
+        assert_eq!(ResourceType::Issue.default_parent(), None);
+        assert_eq!(ResourceType::PullRequest.default_parent(), None);
+    }
+}
