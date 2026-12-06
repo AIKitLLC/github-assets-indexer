@@ -51,10 +51,13 @@ Per-repo install creates:
 ## Development
 
 ```bash
-cargo test
-cargo clippy -- -D warnings
+cargo fmt --check
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all-targets
 cargo run -- doctor
 ```
+
+GitHub Actions (`.github/workflows/ci.yml`) runs the fmt, clippy and test commands above on every pull request and on push to `master`. The workflow uses `permissions: contents: read` and no secrets.
 
 ## Docs
 
