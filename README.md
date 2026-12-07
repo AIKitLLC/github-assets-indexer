@@ -54,9 +54,9 @@ Per-repo install creates:
 cargo test
 cargo clippy -- -D warnings
 cargo run -- doctor
-
-CI runs the same checks on every pull request (.github/workflows/ci.yml): cargo fmt --check, cargo clippy --all-targets -- -D warnings and cargo test.
 ```
+
+CI runs these checks on every pull request (`.github/workflows/ci.yml`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`.
 
 ## Docs
 
