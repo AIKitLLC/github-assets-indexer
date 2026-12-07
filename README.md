@@ -50,6 +50,8 @@ Per-repo install creates:
 
 ## Development
 
+**Requires Rust 1.86 or newer.** The locked dependency tree (notably the `icu_*` crates pulled in through `reqwest`) requires it; older toolchains such as 1.85.1 fail to build.
+
 ```bash
 cargo test
 cargo clippy -- -D warnings
