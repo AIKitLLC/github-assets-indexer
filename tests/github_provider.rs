@@ -127,7 +127,9 @@ async fn issues_error(status: u16) -> AppError {
     let server = MockServer::start().await;
     Mock::given(method("GET"))
         .and(path_regex(r"^/repos/acme/demo/issues$"))
-        .respond_with(ResponseTemplate::new(status).set_body_json(serde_json::json!({ "message": "boom" })))
+        .respond_with(
+            ResponseTemplate::new(status).set_body_json(serde_json::json!({ "message": "boom" })),
+        )
         .mount(&server)
         .await;
     let provider = GitHubProvider::with_api_base(server.uri());

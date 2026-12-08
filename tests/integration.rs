@@ -28,14 +28,12 @@ async fn fake_ingest_and_search_flow() {
     assert!(comment_hits[0].parent_title.is_some());
 
     let review_hits = app.search("error handling", 10).await.unwrap();
-    assert!(review_hits
-        .iter()
-        .any(|h| h.resource_type == github_local_indexer::domain::resource::ResourceType::PullRequestReview));
+    assert!(review_hits.iter().any(|h| h.resource_type
+        == github_local_indexer::domain::resource::ResourceType::PullRequestReview));
 
     let inline_hits = app.search("unwrap", 10).await.unwrap();
-    assert!(inline_hits
-        .iter()
-        .any(|h| h.resource_type == github_local_indexer::domain::resource::ResourceType::PullRequestReviewComment));
+    assert!(inline_hits.iter().any(|h| h.resource_type
+        == github_local_indexer::domain::resource::ResourceType::PullRequestReviewComment));
 }
 
 #[tokio::test]
@@ -165,8 +163,14 @@ async fn install_scaffold_writes_agent_files() {
     })
     .unwrap();
 
-    assert!(dir.path().join(".cursor/skills/github-local-indexer/SKILL.md").exists());
-    assert!(dir.path().join(".cursor/rules/github-local-indexer.mdc").exists());
+    assert!(dir
+        .path()
+        .join(".cursor/skills/github-local-indexer/SKILL.md")
+        .exists());
+    assert!(dir
+        .path()
+        .join(".cursor/rules/github-local-indexer.mdc")
+        .exists());
     assert!(dir.path().join(WORKSPACE_DIR).join("config.json").exists());
     assert!(report.index_file.is_some());
 }

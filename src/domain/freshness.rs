@@ -86,6 +86,6 @@ mod tests {
     #[test]
     fn auto_sync_threshold_is_a_full_day_and_larger_than_the_ttl() {
         assert_eq!(AUTO_SYNC_AFTER_MINUTES, 24 * 60);
-        assert!(AUTO_SYNC_AFTER_MINUTES > FRESHNESS_TTL_MINUTES);
+        const { assert!(AUTO_SYNC_AFTER_MINUTES > FRESHNESS_TTL_MINUTES) };
     }
 }

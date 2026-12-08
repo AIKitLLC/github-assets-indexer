@@ -50,8 +50,11 @@ pub async fn refresh_workspace(app: &App, workspace: &ProjectWorkspace) -> Resul
     fs::create_dir_all(workspace.dir()).map_err(AppError::storage)?;
     let status_json = serde_json::to_string_pretty(&snapshot).map_err(AppError::storage)?;
     fs::write(workspace.status_path(), status_json).map_err(AppError::storage)?;
-    fs::write(workspace.index_path(), render_index_md(&snapshot, workspace))
-        .map_err(AppError::storage)?;
+    fs::write(
+        workspace.index_path(),
+        render_index_md(&snapshot, workspace),
+    )
+    .map_err(AppError::storage)?;
     Ok(())
 }
 
@@ -85,7 +88,10 @@ fn render_index_md(snapshot: &StatusSnapshot, workspace: &ProjectWorkspace) -> S
          `pending_jobs`, and `auto_sync_after_minutes` before searching. Search local data immediately; \
          enqueue a refresh only after the configured age threshold.\n\n",
     );
-    md.push_str(&format!("- **Snapshot generated:** {}\n", snapshot.generated_at));
+    md.push_str(&format!(
+        "- **Snapshot generated:** {}\n",
+        snapshot.generated_at
+    ));
     md.push_str(&format!("- **CLI version:** {}\n", snapshot.cli_version));
     md.push_str(&format!("- **Schema:** v{}\n", snapshot.schema_version));
     md.push_str(&format!(
@@ -153,9 +159,7 @@ fn render_index_md(snapshot: &StatusSnapshot, workspace: &ProjectWorkspace) -> S
                 continue;
             }
             md.push_str(&format!("### Collections — {}\n\n", s.slug));
-            md.push_str(
-                "| Collection | Freshness | Last indexed | Age (min) | Refresh? |\n",
-            );
+            md.push_str("| Collection | Freshness | Last indexed | Age (min) | Refresh? |\n");
             md.push_str("|---|---|---|---:|---:|\n");
             for c in &s.collections {
                 md.push_str(&format!(
@@ -223,7 +227,11 @@ fn format_age(minutes: Option<i64>) -> String {
 }
 
 fn yes_no(value: bool) -> &'static str {
-    if value { "yes" } else { "no" }
+    if value {
+        "yes"
+    } else {
+        "no"
+    }
 }
 
 pub async fn refresh_if_project(app: &App) -> Result<(), AppError> {
