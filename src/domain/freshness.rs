@@ -53,4 +53,39 @@ mod tests {
         assert!(refresh_recommended(Freshness::NeverSynced));
         assert!(!refresh_recommended(Freshness::Fresh));
     }
+
+    #[test]
+    fn freshness_for_none_is_never_synced() {
+        assert_eq!(collection_freshness(None), Freshness::NeverSynced);
+    }
+
+    #[test]
+    fn recent_sync_is_fresh() {
+        let recent = (Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
+        assert_eq!(collection_freshness(Some(&recent)), Freshness::Fresh);
+    }
+
+    #[test]
+    fn unparsable_last_success_is_stale() {
+        assert_eq!(collection_freshness(Some("not-a-date")), Freshness::Stale);
+    }
+
+    #[test]
+    fn index_age_is_none_without_a_usable_timestamp() {
+        assert_eq!(index_age_minutes(None), None);
+        assert_eq!(index_age_minutes(Some("not-a-date")), None);
+    }
+
+    #[test]
+    fn index_age_counts_minutes_since_indexing() {
+        let ninety = (Utc::now() - chrono::Duration::minutes(90)).to_rfc3339();
+        let age = index_age_minutes(Some(&ninety)).expect("age should be computed");
+        assert!((89..=91).contains(&age), "unexpected age: {age}");
+    }
+
+    #[test]
+    fn auto_sync_threshold_is_a_full_day_and_larger_than_the_ttl() {
+        assert_eq!(AUTO_SYNC_AFTER_MINUTES, 24 * 60);
+        assert!(AUTO_SYNC_AFTER_MINUTES > FRESHNESS_TTL_MINUTES);
+    }
 }
