@@ -26,8 +26,7 @@ impl SqliteStore {
         let conn = Connection::open(&path).expect("open sqlite");
         conn.pragma_update(None, "journal_mode", "WAL")
             .expect("wal");
-        conn.pragma_update(None, "foreign_keys", "ON")
-            .expect("fk");
+        conn.pragma_update(None, "foreign_keys", "ON").expect("fk");
         conn.busy_timeout(std::time::Duration::from_secs(5))
             .expect("busy");
         Self {
@@ -98,7 +97,8 @@ impl SourceStore for SqliteStore {
     async fn find_source(&self, owner: &str, repo: &str) -> Result<Option<Source>, AppError> {
         let owner = owner.to_string();
         let repo = repo.to_string();
-        self.with_conn(move |conn| read_source(conn, &owner, &repo)).await
+        self.with_conn(move |conn| read_source(conn, &owner, &repo))
+            .await
     }
 
     async fn find_source_by_id(&self, id: &str) -> Result<Option<Source>, AppError> {
@@ -116,6 +116,47 @@ impl SourceStore for SqliteStore {
             } else {
                 Ok(None)
             }
+        })
+        .await
+    }
+
+    async fn delete_source(&self, id: &str) -> Result<(), AppError> {
+        let id = id.to_string();
+        self.with_conn(move |conn| {
+            let tx = conn.unchecked_transaction().map_err(AppError::storage)?;
+            let running: i64 = tx
+                .query_row(
+                    "SELECT COUNT(*) FROM sync_jobs WHERE source_id = ?1 AND state = 'running'",
+                    params![id],
+                    |row| row.get(0),
+                )
+                .map_err(AppError::storage)?;
+            if running > 0 {
+                return Err(AppError::Conflict(
+                    "a sync job is running for this repository; wait for it to finish and retry"
+                        .into(),
+                ));
+            }
+            // The foreign keys on resources, sync_jobs, and sync_collections have no
+            // ON DELETE CASCADE, so the child rows must go before the source row.
+            tx.execute(
+                "DELETE FROM fts_documents WHERE source_id = ?1",
+                params![id],
+            )
+            .map_err(AppError::storage)?;
+            tx.execute("DELETE FROM resources WHERE source_id = ?1", params![id])
+                .map_err(AppError::storage)?;
+            tx.execute("DELETE FROM sync_jobs WHERE source_id = ?1", params![id])
+                .map_err(AppError::storage)?;
+            tx.execute(
+                "DELETE FROM sync_collections WHERE source_id = ?1",
+                params![id],
+            )
+            .map_err(AppError::storage)?;
+            tx.execute("DELETE FROM sources WHERE id = ?1", params![id])
+                .map_err(AppError::storage)?;
+            tx.commit().map_err(AppError::storage)?;
+            Ok(())
         })
         .await
     }
@@ -154,7 +195,8 @@ fn row_to_source(row: &rusqlite::Row<'_>) -> Result<Source, AppError> {
 impl ResourceStore for SqliteStore {
     async fn upsert_batch(&self, snapshots: &[ResourceSnapshot]) -> Result<usize, AppError> {
         let snapshots = snapshots.to_vec();
-        self.with_conn(move |conn| upsert_resources(conn, &snapshots)).await
+        self.with_conn(move |conn| upsert_resources(conn, &snapshots))
+            .await
     }
 
     async fn search(&self, query: &str, limit: usize) -> Result<Vec<SearchHit>, AppError> {
@@ -241,7 +283,11 @@ fn fts_query(raw: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-fn search_resources(conn: &Connection, query: &str, limit: usize) -> Result<Vec<SearchHit>, AppError> {
+fn search_resources(
+    conn: &Connection,
+    query: &str,
+    limit: usize,
+) -> Result<Vec<SearchHit>, AppError> {
     let fts = fts_query(query);
     let sql = "
         SELECT r.id, r.resource_type, s.owner || '/' || s.repository AS slug,
@@ -345,7 +391,12 @@ impl SyncStore for SqliteStore {
         .await
     }
 
-    async fn finish_job(&self, job_id: &str, ok: bool, error: Option<&str>) -> Result<(), AppError> {
+    async fn finish_job(
+        &self,
+        job_id: &str,
+        ok: bool,
+        error: Option<&str>,
+    ) -> Result<(), AppError> {
         let job_id = job_id.to_string();
         let error = error.map(str::to_string);
         let state = if ok { "succeeded" } else { "failed" };
@@ -375,7 +426,11 @@ impl SyncStore for SqliteStore {
         .await
     }
 
-    async fn get_checkpoint(&self, source_id: &str, collection: &str) -> Result<Option<String>, AppError> {
+    async fn get_checkpoint(
+        &self,
+        source_id: &str,
+        collection: &str,
+    ) -> Result<Option<String>, AppError> {
         let source_id = source_id.to_string();
         let collection = collection.to_string();
         self.with_conn(move |conn| {
@@ -391,7 +446,12 @@ impl SyncStore for SqliteStore {
         .await
     }
 
-    async fn set_checkpoint(&self, source_id: &str, collection: &str, cursor: &str) -> Result<(), AppError> {
+    async fn set_checkpoint(
+        &self,
+        source_id: &str,
+        collection: &str,
+        cursor: &str,
+    ) -> Result<(), AppError> {
         let source_id = source_id.to_string();
         let collection = collection.to_string();
         let cursor = cursor.to_string();
@@ -411,7 +471,11 @@ impl SyncStore for SqliteStore {
         .await
     }
 
-    async fn last_success_at(&self, source_id: &str, collection: &str) -> Result<Option<String>, AppError> {
+    async fn last_success_at(
+        &self,
+        source_id: &str,
+        collection: &str,
+    ) -> Result<Option<String>, AppError> {
         let source_id = source_id.to_string();
         let collection = collection.to_string();
         self.with_conn(move |conn| {
@@ -519,7 +583,7 @@ fn is_newer(candidate: &Option<String>, current: &Option<String>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::resource::ResourceType;
+    use crate::domain::resource::{JobState, ResourceType, SyncJob};
     use crate::domain::source::Source;
     use tempfile::tempdir;
 
@@ -555,5 +619,91 @@ mod tests {
         store.upsert_batch(&[snap]).await.unwrap();
         let hits = store.search("login", 10).await.unwrap();
         assert_eq!(hits.len(), 1);
+    }
+
+    #[tokio::test]
+    async fn delete_source_removes_repository_and_indexed_data() {
+        let dir = tempdir().unwrap();
+        let store = SqliteStore::new(dir.path().join("test.db"));
+        store.migrate().await.unwrap();
+        let source = Source::new("acme".into(), "demo".into());
+        store.insert_source(&source).await.unwrap();
+        let snap = ResourceSnapshot {
+            source_id: source.id.clone(),
+            resource_type: ResourceType::Issue,
+            remote_id: "1".into(),
+            parent_remote_id: None,
+            parent_resource_type: None,
+            canonical_url: "https://github.com/acme/demo/issues/1".into(),
+            title: Some("login bug".into()),
+            body: Some("oauth fails".into()),
+            remote_updated_at: None,
+        };
+        store.upsert_batch(&[snap]).await.unwrap();
+        let job = SyncJob {
+            id: "job-1".into(),
+            source_id: source.id.clone(),
+            collection: "full".into(),
+            kind: "incremental".into(),
+            state: JobState::Pending,
+        };
+        store.enqueue_job(&job).await.unwrap();
+        store
+            .set_checkpoint(source.id.as_str(), "issues", "cursor")
+            .await
+            .unwrap();
+        assert_eq!(
+            store
+                .pending_jobs_for_source(source.id.as_str())
+                .await
+                .unwrap(),
+            1
+        );
+
+        store.delete_source(source.id.as_str()).await.unwrap();
+
+        assert!(store.find_source("acme", "demo").await.unwrap().is_none());
+        assert_eq!(store.count_by_source(source.id.as_str()).await.unwrap(), 0);
+        assert!(store.search("login", 10).await.unwrap().is_empty());
+        assert_eq!(
+            store
+                .pending_jobs_for_source(source.id.as_str())
+                .await
+                .unwrap(),
+            0
+        );
+        assert!(store
+            .last_success_at(source.id.as_str(), "issues")
+            .await
+            .unwrap()
+            .is_none());
+    }
+
+    #[tokio::test]
+    async fn delete_source_refuses_while_job_is_running() {
+        let dir = tempdir().unwrap();
+        let store = SqliteStore::new(dir.path().join("test.db"));
+        store.migrate().await.unwrap();
+        let source = Source::new("acme".into(), "demo".into());
+        store.insert_source(&source).await.unwrap();
+        let job = SyncJob {
+            id: "job-1".into(),
+            source_id: source.id.clone(),
+            collection: "full".into(),
+            kind: "incremental".into(),
+            state: JobState::Pending,
+        };
+        store.enqueue_job(&job).await.unwrap();
+        let claimed = store.claim_next_job().await.unwrap().unwrap();
+        assert_eq!(claimed.state, JobState::Running);
+
+        let err = store.delete_source(source.id.as_str()).await.unwrap_err();
+        assert!(matches!(err, AppError::Conflict(_)));
+        // Nothing was deleted: the transaction refused to run.
+        assert!(store.find_source("acme", "demo").await.unwrap().is_some());
+
+        store.finish_job(&job.id, true, None).await.unwrap();
+        store.delete_source(source.id.as_str()).await.unwrap();
+        assert!(store.find_source("acme", "demo").await.unwrap().is_none());
     }
 }

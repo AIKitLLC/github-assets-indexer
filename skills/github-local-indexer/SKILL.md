@@ -61,11 +61,12 @@ gli sync owner/repo --wait
 # 5. Process one queued job (foreground worker)
 gli jobs run
 
-# 5. Register a repository
+# 6. Register / unregister a repository
 gli repo add owner/repo
 gli repo list --json
+gli repo remove owner/repo
 
-# 6. Search local cache (never calls GitHub)
+# 7. Search local cache (never calls GitHub)
 gli search "<query>" --json
 ```
 

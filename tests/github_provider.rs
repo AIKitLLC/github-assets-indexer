@@ -120,3 +120,53 @@ async fn pulls_incremental_paginates_by_updated_and_stops_at_cutoff() {
     assert_eq!(incremental.len(), 1);
     assert_eq!(incremental[0].remote_id, "20");
 }
+
+use github_local_indexer::domain::error::AppError;
+
+async fn issues_error(status: u16) -> AppError {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path_regex(r"^/repos/acme/demo/issues$"))
+        .respond_with(
+            ResponseTemplate::new(status).set_body_json(serde_json::json!({ "message": "boom" })),
+        )
+        .mount(&server)
+        .await;
+    let provider = GitHubProvider::with_api_base(server.uri());
+    let source = Source::new("acme".into(), "demo".into());
+    provider.fetch_issues(&source, None).await.unwrap_err()
+}
+
+#[tokio::test]
+async fn http_401_maps_to_auth_failed() {
+    assert!(matches!(issues_error(401).await, AppError::AuthFailed));
+}
+
+#[tokio::test]
+async fn http_403_maps_to_permission_denied() {
+    match issues_error(403).await {
+        AppError::PermissionDenied(url) => assert!(url.contains("/repos/acme/demo/issues")),
+        other => panic!("expected PermissionDenied, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn http_429_maps_to_rate_limited() {
+    assert!(matches!(issues_error(429).await, AppError::RateLimited));
+}
+
+#[tokio::test]
+async fn http_422_maps_to_provider_with_status_in_message() {
+    match issues_error(422).await {
+        AppError::Provider(msg) => assert!(msg.contains("422"), "unexpected message: {msg}"),
+        other => panic!("expected Provider, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn http_500_maps_to_provider_with_status_in_message() {
+    match issues_error(500).await {
+        AppError::Provider(msg) => assert!(msg.contains("500"), "unexpected message: {msg}"),
+        other => panic!("expected Provider, got {other:?}"),
+    }
+}

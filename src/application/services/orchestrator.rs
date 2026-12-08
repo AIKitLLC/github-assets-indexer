@@ -19,9 +19,7 @@ pub async fn sync_source(
 ) -> Result<SyncReport, AppError> {
     let mut counts = SyncCounts::default();
 
-    let issue_since = sync
-        .get_checkpoint(source.id.as_str(), "issues")
-        .await?;
+    let issue_since = sync.get_checkpoint(source.id.as_str(), "issues").await?;
     let issues = provider
         .fetch_issues(source, issue_since.as_deref())
         .await?;
@@ -66,8 +64,7 @@ pub async fn sync_source(
         pr_children.extend(inline);
     }
 
-    let pr_checkpoint =
-        collection_checkpoint(&pull_requests, &pr_children, pr_since.as_deref());
+    let pr_checkpoint = collection_checkpoint(&pull_requests, &pr_children, pr_since.as_deref());
     sync.set_checkpoint(source.id.as_str(), "pull_requests", &pr_checkpoint)
         .await?;
 
@@ -106,14 +103,10 @@ mod tests {
         store.insert_source(&source).await.unwrap();
         let fake = FakeProvider::from_embedded();
 
-        let report = sync_source(&source, &fake, &store, &store)
-            .await
-            .unwrap();
+        let report = sync_source(&source, &fake, &store, &store).await.unwrap();
         assert!(report.counts.issues >= 3);
 
-        let second = sync_source(&source, &fake, &store, &store)
-            .await
-            .unwrap();
+        let second = sync_source(&source, &fake, &store, &store).await.unwrap();
         assert_eq!(second.counts.issues, 1);
         assert_eq!(second.counts.issue_comments, 0);
 
@@ -124,9 +117,9 @@ mod tests {
         assert!(checkpoint.is_some());
 
         let hits = store.search("unwrap", 10).await.unwrap();
-        assert!(hits.iter().any(|h| {
-            h.resource_type == ResourceType::PullRequestReviewComment
-        }));
+        assert!(hits
+            .iter()
+            .any(|h| { h.resource_type == ResourceType::PullRequestReviewComment }));
     }
 
     #[tokio::test]
@@ -138,9 +131,7 @@ mod tests {
         store.insert_source(&source).await.unwrap();
         let fake = FakeProvider::from_embedded();
 
-        let report = sync_source(&source, &fake, &store, &store)
-            .await
-            .unwrap();
+        let report = sync_source(&source, &fake, &store, &store).await.unwrap();
         assert!(report.counts.pull_requests >= 1);
         assert!(report.counts.pull_request_reviews >= 1);
         assert!(report.counts.pull_request_review_comments >= 1);

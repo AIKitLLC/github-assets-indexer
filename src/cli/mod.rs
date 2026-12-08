@@ -6,7 +6,11 @@ use crate::application::install::{self, InstallOptions, InstallScope};
 use crate::domain::error::AppError;
 
 #[derive(Parser)]
-#[command(name = "github-local-indexer", version, about = "Local-first GitHub indexer")]
+#[command(
+    name = "github-local-indexer",
+    version,
+    about = "Local-first GitHub indexer"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -65,14 +69,25 @@ enum Commands {
 
 #[derive(Subcommand)]
 enum RepoCmd {
-    Add { repo: String },
-    List { #[arg(long)] json: bool },
+    Add {
+        repo: String,
+    },
+    Remove {
+        repo: String,
+    },
+    List {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 #[derive(Subcommand)]
 enum JobsCmd {
     Run,
-    List { #[arg(long)] json: bool },
+    List {
+        #[arg(long)]
+        json: bool,
+    },
 }
 
 pub async fn run() -> Result<()> {
@@ -169,6 +184,10 @@ async fn dispatch(command: Commands, app: &crate::application::App) -> Result<()
                 let s = app.add_repo(&repo).await.map_err(to_anyhow)?;
                 println!("added {} ({})", s.slug(), s.id.as_str());
             }
+            RepoCmd::Remove { repo } => {
+                let s = app.remove_repo(&repo).await.map_err(to_anyhow)?;
+                println!("removed {} ({})", s.slug(), s.id.as_str());
+            }
             RepoCmd::List { json } => {
                 let sources = app.list_repos().await.map_err(to_anyhow)?;
                 if json {
@@ -238,7 +257,7 @@ async fn dispatch(command: Commands, app: &crate::application::App) -> Result<()
                     );
                 }
             }
-        },
+        }
     }
     Ok(())
 }
@@ -290,6 +309,7 @@ mod tests {
     fn cli_parses() {
         Cli::try_parse_from(["gli", "doctor"]).unwrap();
         Cli::try_parse_from(["gli", "repo", "add", "acme/demo"]).unwrap();
+        Cli::try_parse_from(["gli", "repo", "remove", "acme/demo"]).unwrap();
         Cli::try_parse_from(["gli", "search", "login"]).unwrap();
         Cli::try_parse_from(["gli", "install", "--agent"]).unwrap();
         Cli::try_parse_from(["gli", "install", "--global"]).unwrap();

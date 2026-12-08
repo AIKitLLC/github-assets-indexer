@@ -2,8 +2,8 @@ mod orchestrator;
 
 use std::sync::Arc;
 
-pub use orchestrator::SyncReport;
 use orchestrator::sync_source;
+pub use orchestrator::SyncReport;
 
 use crate::application::ports::{GithubProvider, ResourceStore, SourceStore, SyncStore};
 use crate::domain::error::AppError;
@@ -55,6 +55,18 @@ impl App {
 
     pub async fn list_repos(&self) -> Result<Vec<Source>, AppError> {
         self.sources.list_sources().await
+    }
+
+    pub async fn remove_repo(&self, input: &str) -> Result<Source, AppError> {
+        let slug = parse_repo_slug(input).map_err(AppError::InvalidInput)?;
+        let source = self
+            .sources
+            .find_source(&slug.owner, &slug.repository)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("{}/{}", slug.owner, slug.repository)))?;
+        self.sources.delete_source(source.id.as_str()).await?;
+        self.refresh_index_artifacts().await?;
+        Ok(source)
     }
 
     pub async fn ingest_fake(&self, source_id: &str) -> Result<usize, AppError> {
