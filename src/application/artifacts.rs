@@ -195,6 +195,10 @@ fn render_index_md(snapshot: &StatusSnapshot, workspace: &ProjectWorkspace) -> S
         workspace.config.binary
     ));
     md.push_str(&format!(
+        "| Stop tracking a repository (deletes its indexed data) | `{} repo remove owner/repo` |\n",
+        workspace.config.binary
+    ));
+    md.push_str(&format!(
         "| Search local cache | `{} search \"<query>\" --json` |\n\n",
         workspace.config.binary
     ));

@@ -57,6 +57,18 @@ impl App {
         self.sources.list_sources().await
     }
 
+    pub async fn remove_repo(&self, input: &str) -> Result<Source, AppError> {
+        let slug = parse_repo_slug(input).map_err(AppError::InvalidInput)?;
+        let source = self
+            .sources
+            .find_source(&slug.owner, &slug.repository)
+            .await?
+            .ok_or_else(|| AppError::NotFound(format!("{}/{}", slug.owner, slug.repository)))?;
+        self.sources.delete_source(source.id.as_str()).await?;
+        self.refresh_index_artifacts().await?;
+        Ok(source)
+    }
+
     pub async fn ingest_fake(&self, source_id: &str) -> Result<usize, AppError> {
         let source = self.require_source(source_id).await?;
         let report = sync_source(

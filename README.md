@@ -19,6 +19,9 @@ github-local-indexer sync owner/name --wait
 
 # 3. Search locally
 github-local-indexer search "login bug" --json
+
+# 4. Stop tracking a repo (removes it and its indexed data)
+github-local-indexer repo remove owner/name
 ```
 
 Agents read `.github-local-indexer/INDEX.md` first — it reports `last_indexed_at`, `index_age_minutes`, the freshness signal, pending jobs, and the 24-hour async auto-enqueue threshold. A queued job is not a completed refresh.

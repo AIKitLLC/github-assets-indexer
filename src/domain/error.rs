@@ -8,6 +8,8 @@ pub enum AppError {
     NotFound(String),
     #[error("already exists: {0}")]
     AlreadyExists(String),
+    #[error("conflict: {0}")]
+    Conflict(String),
     #[error("authentication failed")]
     AuthFailed,
     #[error("permission denied: {0}")]

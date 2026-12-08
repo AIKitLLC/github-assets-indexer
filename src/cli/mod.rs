@@ -66,6 +66,7 @@ enum Commands {
 #[derive(Subcommand)]
 enum RepoCmd {
     Add { repo: String },
+    Remove { repo: String },
     List { #[arg(long)] json: bool },
 }
 
@@ -168,6 +169,10 @@ async fn dispatch(command: Commands, app: &crate::application::App) -> Result<()
             RepoCmd::Add { repo } => {
                 let s = app.add_repo(&repo).await.map_err(to_anyhow)?;
                 println!("added {} ({})", s.slug(), s.id.as_str());
+            }
+            RepoCmd::Remove { repo } => {
+                let s = app.remove_repo(&repo).await.map_err(to_anyhow)?;
+                println!("removed {} ({})", s.slug(), s.id.as_str());
             }
             RepoCmd::List { json } => {
                 let sources = app.list_repos().await.map_err(to_anyhow)?;
@@ -290,6 +295,7 @@ mod tests {
     fn cli_parses() {
         Cli::try_parse_from(["gli", "doctor"]).unwrap();
         Cli::try_parse_from(["gli", "repo", "add", "acme/demo"]).unwrap();
+        Cli::try_parse_from(["gli", "repo", "remove", "acme/demo"]).unwrap();
         Cli::try_parse_from(["gli", "search", "login"]).unwrap();
         Cli::try_parse_from(["gli", "install", "--agent"]).unwrap();
         Cli::try_parse_from(["gli", "install", "--global"]).unwrap();
