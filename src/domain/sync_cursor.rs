@@ -64,16 +64,10 @@ mod tests {
 
     #[test]
     fn picks_latest_timestamp() {
-        let snaps = vec![
-            snap("2024-01-01T10:00:00Z"),
-            snap("2024-01-02T12:00:00Z"),
-        ];
+        let snaps = vec![snap("2024-01-01T10:00:00Z"), snap("2024-01-02T12:00:00Z")];
         let max = max_remote_updated_at(&snaps).unwrap();
         let parsed = parse_rfc3339(&max).unwrap();
-        assert_eq!(
-            parsed,
-            parse_rfc3339("2024-01-02T12:00:00Z").unwrap()
-        );
+        assert_eq!(parsed, parse_rfc3339("2024-01-02T12:00:00Z").unwrap());
     }
 
     #[test]

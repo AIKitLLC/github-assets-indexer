@@ -2,7 +2,10 @@ use crate::domain::error::AppError;
 use crate::domain::resource::{ResourceSnapshot, ResourceType};
 use crate::domain::source::Source;
 
-pub fn issue_from_json(source: &Source, item: &serde_json::Value) -> Result<ResourceSnapshot, AppError> {
+pub fn issue_from_json(
+    source: &Source,
+    item: &serde_json::Value,
+) -> Result<ResourceSnapshot, AppError> {
     let number = item
         .get("number")
         .and_then(|v| v.as_u64())
