@@ -53,6 +53,8 @@ Per-repo install creates:
 
 ## Development
 
+**Requires Rust 1.88 or newer for development.** The locked `wiremock` test dependency uses let chains, stabilized in Rust 1.88.
+
 ```bash
 cargo test
 cargo clippy -- -D warnings
