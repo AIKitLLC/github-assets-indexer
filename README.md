@@ -59,6 +59,8 @@ cargo clippy -- -D warnings
 cargo run -- doctor
 ```
 
+CI runs these checks automatically for pull requests from forks, or manually from the Actions tab (`.github/workflows/ci.yml`): `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test`.
+
 ## Docs
 
 - [GitHub Local Indexer — Minimum Features Implementation Guide](./doc/IMPLEMENTATION-MINIMUM.md) — slices S0–S9 done, S10 planned
