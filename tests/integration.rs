@@ -37,6 +37,23 @@ async fn fake_ingest_and_search_flow() {
 }
 
 #[tokio::test]
+async fn search_matches_all_terms_without_a_phrase() {
+    let dir = tempdir().unwrap();
+    let app = build_app(Some(dir.path().join("index.db"))).await.unwrap();
+
+    let source = app.add_repo("acme/demo").await.unwrap();
+    app.ingest_fake(source.id.as_str()).await.unwrap();
+
+    // Fixture issue #1: title "Fix login bug on mobile", body "Users
+    // cannot login with OAuth on iOS." — the terms OAuth + mobile never
+    // appear as a consecutive phrase, so the old phrase-only query
+    // matched nothing.
+    let hits = app.search("OAuth mobile", 10).await.unwrap();
+    assert_eq!(hits.len(), 1);
+    assert!(hits[0].title.as_ref().unwrap().contains("login"));
+}
+
+#[tokio::test]
 async fn job_queue_roundtrip() {
     let dir = tempdir().unwrap();
     let app = build_app(Some(dir.path().join("index.db"))).await.unwrap();
