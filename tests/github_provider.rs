@@ -124,12 +124,19 @@ async fn pulls_incremental_paginates_by_updated_and_stops_at_cutoff() {
 use github_local_indexer::domain::error::AppError;
 
 async fn issues_error(status: u16) -> AppError {
+    issues_error_with_headers(status, &[]).await
+}
+
+async fn issues_error_with_headers(status: u16, headers: &[(&str, &str)]) -> AppError {
     let server = MockServer::start().await;
+    let mut template =
+        ResponseTemplate::new(status).set_body_json(serde_json::json!({ "message": "boom" }));
+    for (name, value) in headers {
+        template = template.insert_header(*name, *value);
+    }
     Mock::given(method("GET"))
         .and(path_regex(r"^/repos/acme/demo/issues$"))
-        .respond_with(
-            ResponseTemplate::new(status).set_body_json(serde_json::json!({ "message": "boom" })),
-        )
+        .respond_with(template)
         .mount(&server)
         .await;
     let provider = GitHubProvider::with_api_base(server.uri());
@@ -153,6 +160,30 @@ async fn http_403_maps_to_permission_denied() {
 #[tokio::test]
 async fn http_429_maps_to_rate_limited() {
     assert!(matches!(issues_error(429).await, AppError::RateLimited));
+}
+
+#[tokio::test]
+async fn http_403_with_zero_rate_limit_remaining_maps_to_rate_limited() {
+    let err = issues_error_with_headers(403, &[("x-ratelimit-remaining", "0")]).await;
+    assert!(matches!(err, AppError::RateLimited), "got {err:?}");
+}
+
+#[tokio::test]
+async fn http_403_with_retry_after_maps_to_rate_limited() {
+    let err = issues_error_with_headers(403, &[("retry-after", "30")]).await;
+    assert!(matches!(err, AppError::RateLimited), "got {err:?}");
+}
+
+#[tokio::test]
+async fn http_403_with_rate_limit_remaining_maps_to_permission_denied() {
+    let err = issues_error_with_headers(403, &[("x-ratelimit-remaining", "42")]).await;
+    assert!(matches!(err, AppError::PermissionDenied(_)), "got {err:?}");
+}
+
+#[tokio::test]
+async fn http_429_with_retry_after_maps_to_rate_limited() {
+    let err = issues_error_with_headers(429, &[("retry-after", "30")]).await;
+    assert!(matches!(err, AppError::RateLimited), "got {err:?}");
 }
 
 #[tokio::test]
