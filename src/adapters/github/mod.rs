@@ -55,9 +55,22 @@ impl GitHubProvider {
         if status == StatusCode::OK {
             return resp.json().await.map_err(AppError::provider);
         }
+        // GitHub answers a rate-limited request with 403 or 429: a primary
+        // limit shows `x-ratelimit-remaining: 0`, a secondary limit shows a
+        // `retry-after` header. Read the headers before consuming the body,
+        // so a 403 rate limit is not misreported as a permission problem.
+        let rate_limited = status == StatusCode::TOO_MANY_REQUESTS
+            || (status == StatusCode::FORBIDDEN
+                && (resp
+                    .headers()
+                    .get("x-ratelimit-remaining")
+                    .and_then(|v| v.to_str().ok())
+                    == Some("0")
+                    || resp.headers().contains_key("retry-after")));
         let body = resp.text().await.unwrap_or_default();
         match status {
             StatusCode::UNAUTHORIZED => Err(AppError::AuthFailed),
+            _ if rate_limited => Err(AppError::RateLimited),
             StatusCode::FORBIDDEN => Err(AppError::PermissionDenied(url.to_string())),
             StatusCode::TOO_MANY_REQUESTS => Err(AppError::RateLimited),
             StatusCode::UNPROCESSABLE_ENTITY => Err(AppError::provider(format!(
