@@ -228,6 +228,22 @@ fn upsert_resources(conn: &Connection, snapshots: &[ResourceSnapshot]) -> Result
     for snap in snapshots {
         let id = snap.stable_id();
         let parent_id = snap.parent_stable_id();
+        let new_hash = snap.content_hash();
+        // Read the stored hash before the upsert overwrites it: when the
+        // content is unchanged, the FTS row is already correct and the
+        // delete + re-insert (porter tokenisation of the full text) is
+        // pure churn — incremental syncs re-fetch an overlap tail and
+        // every child of a changed parent on every run.
+        let existing_hash: Option<String> = {
+            use rusqlite::OptionalExtension;
+            tx.query_row(
+                "SELECT content_hash FROM resources WHERE id = ?1",
+                params![id],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(AppError::storage)?
+        };
         tx.execute(
             "INSERT INTO resources(id, source_id, resource_type, remote_id, parent_resource_id,
                 canonical_url, title, body, remote_updated_at, local_synced_at, content_hash)
@@ -251,27 +267,29 @@ fn upsert_resources(conn: &Connection, snapshots: &[ResourceSnapshot]) -> Result
                 snap.body,
                 snap.remote_updated_at,
                 synced_at,
-                snap.content_hash(),
+                new_hash.clone(),
             ],
         )
         .map_err(AppError::storage)?;
-        tx.execute(
-            "DELETE FROM fts_documents WHERE resource_id = ?1",
-            params![id],
-        )
-        .map_err(AppError::storage)?;
-        tx.execute(
-            "INSERT INTO fts_documents(resource_id, source_id, resource_type, title, body)
-             VALUES (?1, ?2, ?3, ?4, ?5)",
-            params![
-                id,
-                snap.source_id.as_str(),
-                snap.resource_type.as_str(),
-                snap.title,
-                snap.body,
-            ],
-        )
-        .map_err(AppError::storage)?;
+        if existing_hash.as_deref() != Some(new_hash.as_str()) {
+            tx.execute(
+                "DELETE FROM fts_documents WHERE resource_id = ?1",
+                params![id],
+            )
+            .map_err(AppError::storage)?;
+            tx.execute(
+                "INSERT INTO fts_documents(resource_id, source_id, resource_type, title, body)
+                 VALUES (?1, ?2, ?3, ?4, ?5)",
+                params![
+                    id,
+                    snap.source_id.as_str(),
+                    snap.resource_type.as_str(),
+                    snap.title,
+                    snap.body,
+                ],
+            )
+            .map_err(AppError::storage)?;
+        }
         count += 1;
     }
     tx.commit().map_err(AppError::storage)?;
@@ -279,8 +297,25 @@ fn upsert_resources(conn: &Connection, snapshots: &[ResourceSnapshot]) -> Result
 }
 
 fn fts_query(raw: &str) -> String {
-    let escaped = raw.replace('"', "\"\"");
-    format!("\"{escaped}\"")
+    let raw = raw.trim();
+    // An explicitly quoted query keeps the old phrase semantics.
+    if raw.len() >= 2 && raw.starts_with('"') && raw.ends_with('"') {
+        let inner = raw[1..raw.len() - 1].replace('"', "\"\"");
+        return format!("\"{inner}\"");
+    }
+    // Otherwise AND the terms: each term is quoted on its own, so a
+    // multi-word query matches documents containing all the terms (in
+    // any order, in title or body) instead of only documents containing
+    // them as one consecutive phrase — `OAuth iOS` used to match nothing
+    // in a document whose text is "OAuth on iOS".
+    let terms: Vec<String> = raw
+        .split_whitespace()
+        .map(|term| format!("\"{}\"", term.replace('"', "\"\"")))
+        .collect();
+    if terms.is_empty() {
+        return "\"\"".to_string();
+    }
+    terms.join(" ")
 }
 
 fn search_resources(
@@ -291,7 +326,8 @@ fn search_resources(
     let fts = fts_query(query);
     let sql = "
         SELECT r.id, r.resource_type, s.owner || '/' || s.repository AS slug,
-               r.title, r.body, r.canonical_url, r.remote_updated_at, r.local_synced_at,
+               r.title, snippet(fts_documents, -1, '', '', '…', 24),
+               r.canonical_url, r.remote_updated_at, r.local_synced_at,
                p.title, p.canonical_url, bm25(fts_documents) AS rank
         FROM fts_documents
         JOIN resources r ON r.id = fts_documents.resource_id
@@ -619,6 +655,122 @@ mod tests {
         store.upsert_batch(&[snap]).await.unwrap();
         let hits = store.search("login", 10).await.unwrap();
         assert_eq!(hits.len(), 1);
+    }
+
+    #[test]
+    fn fts_query_ands_terms_and_keeps_explicit_phrases() {
+        assert_eq!(fts_query("OAuth mobile"), "\"OAuth\" \"mobile\"");
+        assert_eq!(fts_query("login"), "\"login\"");
+        assert_eq!(fts_query("\"OAuth on iOS\""), "\"OAuth on iOS\"");
+        assert_eq!(fts_query("a\"b"), "\"a\"\"b\"");
+        assert_eq!(fts_query("  "), "\"\"");
+    }
+
+    fn snap_for(source: &Source, body: &str) -> ResourceSnapshot {
+        ResourceSnapshot {
+            source_id: source.id.clone(),
+            resource_type: ResourceType::Issue,
+            remote_id: "1".into(),
+            parent_remote_id: None,
+            parent_resource_type: None,
+            canonical_url: "https://github.com/acme/demo/issues/1".into(),
+            title: Some("Fix login bug on mobile".into()),
+            body: Some(body.into()),
+            remote_updated_at: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn search_matches_terms_in_any_order_or_column() {
+        let dir = tempdir().unwrap();
+        let store = SqliteStore::new(dir.path().join("test.db"));
+        store.migrate().await.unwrap();
+        let source = Source::new("acme".into(), "demo".into());
+        store.insert_source(&source).await.unwrap();
+        store
+            .upsert_batch(&[snap_for(&source, "Users cannot login with OAuth on iOS.")])
+            .await
+            .unwrap();
+        // "OAuth" is in the body, "mobile" only in the title, and the
+        // pair never appears as a consecutive phrase anywhere.
+        assert_eq!(store.search("OAuth mobile", 10).await.unwrap().len(), 1);
+        assert_eq!(store.search("iOS OAuth", 10).await.unwrap().len(), 1);
+        // An explicitly quoted phrase still requires the exact phrase.
+        assert!(store
+            .search("\"OAuth mobile\"", 10)
+            .await
+            .unwrap()
+            .is_empty());
+    }
+
+    #[tokio::test]
+    async fn search_excerpt_is_a_bounded_snippet_not_the_full_body() {
+        let dir = tempdir().unwrap();
+        let store = SqliteStore::new(dir.path().join("test.db"));
+        store.migrate().await.unwrap();
+        let source = Source::new("acme".into(), "demo".into());
+        store.insert_source(&source).await.unwrap();
+        let body = format!(
+            "{} the login token expires silently {}",
+            "filler about rendering pipelines and database tuning. ".repeat(110),
+            "more discussion about retries and caching layers. ".repeat(110)
+        );
+        assert!(body.len() > 10_000);
+        store
+            .upsert_batch(&[snap_for(&source, &body)])
+            .await
+            .unwrap();
+        let hits = store.search("login", 10).await.unwrap();
+        assert_eq!(hits.len(), 1);
+        let excerpt = hits[0].body_excerpt.as_deref().unwrap_or_default();
+        assert!(
+            excerpt.len() < 400,
+            "excerpt should be a snippet, got {} chars",
+            excerpt.len()
+        );
+        assert!(
+            excerpt.contains("login"),
+            "excerpt should centre on the match: {excerpt}"
+        );
+        assert_ne!(excerpt, body);
+    }
+
+    #[tokio::test]
+    async fn reupsert_with_same_content_keeps_the_fts_row() {
+        let dir = tempdir().unwrap();
+        let store = SqliteStore::new(dir.path().join("test.db"));
+        store.migrate().await.unwrap();
+        let source = Source::new("acme".into(), "demo".into());
+        store.insert_source(&source).await.unwrap();
+        let snap = snap_for(&source, "oauth fails with zebra");
+        let id = snap.stable_id();
+        store
+            .upsert_batch(std::slice::from_ref(&snap))
+            .await
+            .unwrap();
+        let rowid = |store: SqliteStore, id: String| async move {
+            store
+                .with_conn(move |conn| {
+                    conn.query_row(
+                        "SELECT rowid FROM fts_documents WHERE resource_id = ?1",
+                        params![id],
+                        |row| row.get::<_, i64>(0),
+                    )
+                    .map_err(AppError::storage)
+                })
+                .await
+                .unwrap()
+        };
+        let before = rowid(store.clone(), id.clone()).await;
+        store.upsert_batch(&[snap]).await.unwrap();
+        assert_eq!(rowid(store.clone(), id.clone()).await, before);
+        // A changed body must still re-index: the new term is searchable
+        // and the old one is gone. (Rowid is not asserted here: with a
+        // single document, FTS5 may reuse the freed rowid.)
+        let changed = snap_for(&source, "oauth fails with desktop");
+        store.upsert_batch(&[changed]).await.unwrap();
+        assert_eq!(store.search("desktop", 10).await.unwrap().len(), 1);
+        assert!(store.search("zebra", 10).await.unwrap().is_empty());
     }
 
     #[tokio::test]
