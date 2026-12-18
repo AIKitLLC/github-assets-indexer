@@ -196,7 +196,7 @@ impl GithubProvider for FakeProvider {
 fn filter_since<'a, T>(
     items: &'a [T],
     since: Option<&str>,
-    updated_at: impl Fn(&'a T) -> &str,
+    updated_at: impl Fn(&'a T) -> &'a str,
 ) -> Vec<&'a T> {
     let Some(since) = since.and_then(parse_ts) else {
         return items.iter().collect();
