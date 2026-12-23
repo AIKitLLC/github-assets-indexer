@@ -201,3 +201,45 @@ async fn http_500_maps_to_provider_with_status_in_message() {
         other => panic!("expected Provider, got {other:?}"),
     }
 }
+
+#[tokio::test]
+async fn comments_and_reviews_are_fetched_past_the_first_page() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(|req: &wiremock::Request| {
+            let second_page = req.url.query_pairs().any(|(k, v)| k == "page" && v == "2");
+            let ids = if second_page { 100..150 } else { 0..100 };
+            let items: Vec<_> = ids
+                .map(|id| {
+                    serde_json::json!({
+                        "id": id,
+                        "body": "text",
+                        "state": "COMMENTED",
+                        "path": "src/main.rs",
+                        "updated_at": "2026-02-01T00:00:00Z",
+                        "submitted_at": "2026-02-01T00:00:00Z",
+                        "html_url": format!("https://github.com/acme/demo/pull/8#{id}")
+                    })
+                })
+                .collect();
+            ResponseTemplate::new(200).set_body_json(items)
+        })
+        .mount(&server)
+        .await;
+
+    let provider = GitHubProvider::with_api_base(server.uri());
+    let source = Source::new("acme".into(), "demo".into());
+
+    for result in [
+        provider.fetch_issue_comments(&source, "8").await,
+        provider.fetch_pull_request_comments(&source, "8").await,
+        provider.fetch_pull_request_reviews(&source, "8").await,
+        provider
+            .fetch_pull_request_review_comments(&source, "8")
+            .await,
+    ] {
+        let snaps = result.unwrap();
+        assert_eq!(snaps.len(), 150);
+        assert_eq!(snaps[149].remote_id, "149");
+    }
+}
