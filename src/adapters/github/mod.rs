@@ -168,11 +168,11 @@ impl GitHubProvider {
     where
         F: FnMut(&serde_json::Value) -> Result<ResourceSnapshot, AppError>,
     {
-        let items = self.get_json(url).await?;
-        let Some(arr) = items.as_array() else {
-            return Ok(vec![]);
-        };
-        arr.iter().map(&mut map_item).collect()
+        self.paginate(
+            |page| format!("{url}&page={page}"),
+            |item| map_item(item).map(Some),
+        )
+        .await
     }
 }
 
