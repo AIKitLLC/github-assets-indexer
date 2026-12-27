@@ -2,6 +2,7 @@
 name = "github-local-indexer"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.88"
 description = "Local-first GitHub resource indexer with SQLite/FTS5 search"
 license = "MIT"
 
