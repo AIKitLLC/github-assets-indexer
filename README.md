@@ -1,5 +1,7 @@
 # github-local-indexer
 
+[![Architecture report: arcade-agent](https://img.shields.io/badge/architecture%20report-arcade--agent-4c6ef5)](https://github.com/tuannx/arcade-agent-action)
+
 > **Onboard via your AI agent:** Feed [`https://github-atlas.com/onboard.md`](https://github-atlas.com/onboard.md) into Claude Code, Codex, Cursor, or ChatGPT — it reads the site and routes you to the right MCP endpoint, repo graph, or comparison.
 
 Local-first GitHub resource indexer — per-repo SQLite + FTS5, optimized for coding agents.
