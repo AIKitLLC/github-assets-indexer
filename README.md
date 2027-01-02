@@ -92,3 +92,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, architecture, testing rules (n
 ## License
 
 [MIT](./LICENSE) © 2026 AI Kit LLC
+
+## More from AI Kit
+
+- [Game & Product Design Skills](https://aikitllc.github.io/game-product-design-skills/) — searchable game design, economy, UX and polish catalogs your AI coding agent can query before it builds. Install: `npx skills add AIKitLLC/game-product-design-skills`.
